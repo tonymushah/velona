@@ -63,6 +63,6 @@ where
     V: WindowRenderer + 'static,
 {
     fn run_in_event_loop(self, event_loop: EventLoop) -> Result<(), winit::error::EventLoopError> {
-        event_loop.run_app(self)
+        event_loop.run_app(Box::new(self))
     }
 }

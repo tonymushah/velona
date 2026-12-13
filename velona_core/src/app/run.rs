@@ -36,7 +36,7 @@ use crate::app::proxy::AppEventLoopProxy;
 use crate::events::el_event::{RegisterEventHandler, UnregisterEventHandler};
 use crate::events::property_stack::PropertyStackMethods;
 use crate::manager::OtherManagerMethods;
-use crate::utils::{ConsumeResult, HandlerId};
+use crate::utils::{ConsumeResult, HandlerId, todo_warn_of_something};
 use crate::window;
 use crate::{
     app::proxy::EventProxyHandle,
@@ -628,7 +628,9 @@ where
                 RenderRootSignal::RepositionSubwindow(sub_id, point) => {
                     window.render_root.tree.reposition_subwindow(sub_id, point);
                 }
-                RenderRootSignal::UnhandledTextEvent(text_event) => todo!(),
+                RenderRootSignal::UnhandledTextEvent(_text_event) => {
+                    todo_warn_of_something("Some unhandled text event found??");
+                }
             }
         });
     }
@@ -993,8 +995,10 @@ fn handle_ui_translated_event<W: WindowRenderer>(
                         && action_mod
                         && k.state == KeyState::Down
                     {
-                        let maybe_data =
-                            event_loop.clipboard().and_then(|maybe_data_transfer_id| {
+                        let maybe_data = event_loop
+                            .clipboard()
+                            .map_err(crate::error::ClipboardError::from)
+                            .and_then(|maybe_data_transfer_id| {
                                 maybe_data_transfer_id
                                     .map(|data_transfer_id| {
                                         event_loop
@@ -1003,6 +1007,7 @@ fn handle_ui_translated_event<W: WindowRenderer>(
                                                 &TypeHint::Plaintext,
                                             )
                                             .map(|e| (e, data_transfer_id))
+                                            .map_err(crate::error::ClipboardError::from)
                                     })
                                     .transpose()
                             });

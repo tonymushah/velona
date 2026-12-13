@@ -3,7 +3,6 @@ use std::{sync::Arc, time::Instant};
 use accesskit::TreeUpdate;
 use any_spawner::PinnedLocalFuture;
 use dpi::PhysicalSize;
-use imaging::RenderSource;
 use masonry_core::app::WindowSizePolicy;
 use masonry_core::{
     app::{RenderRootOptions, VisualLayerKind},

@@ -1,4 +1,3 @@
-pub mod imaging;
 mod renderer;
 
 use std::sync::{Arc, RwLock};

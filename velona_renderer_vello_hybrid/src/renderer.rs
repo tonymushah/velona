@@ -1,18 +1,18 @@
 use debug_timer::debug_timer;
 use futures_channel::oneshot;
-use imaging::{FillRef, GeometryRef, PaintSink};
+use imaging::{FillRef, GeometryRef, PaintSink, RenderSource};
+use imaging_vello_hybrid::{
+    VelloHybridRenderer, VelloHybridScene, VelloHybridSceneSink, vello_gpu::RenderSettings,
+};
 use kurbo::Rect;
 use peniko::{BrushRef, Color};
 use std::{
     future::ready,
     sync::{Arc, RwLock},
 };
-use vello_hybrid::{RenderSettings, RenderTargetConfig, Scene as VelloHybridScene};
 use velona_renderer::{WindowRenderer, window_handle::WindowHandle};
 use wgpu::{CompositeAlphaMode, PresentMode, TextureFormat};
 use wgpu_context::{DeviceHandle, SurfaceRenderer, SurfaceRendererConfiguration, WGPUContext};
-
-use crate::imaging::{VelloHybridRenderer, VelloHybridSceneSink};
 
 struct ActiveRenderState {
     renderer: VelloHybridRenderer,
@@ -34,7 +34,7 @@ enum RenderState {
     Active(ActiveRenderState),
 }
 
-#[derive(Clone)]
+#[derive(Debug, Clone)]
 #[non_exhaustive]
 pub struct VelloHybridRendererOptions {
     pub render_settings: RenderSettings,
@@ -65,14 +65,14 @@ impl VelloHybridRendererOptions {
         Self::default()
     }
 
-    pub const fn render_settings(self, render_settings: RenderSettings) -> Self {
+    pub fn render_settings(self, render_settings: RenderSettings) -> Self {
         Self {
             render_settings,
             ..self
         }
     }
 
-    pub const fn base_color(self, base_color: Color) -> Self {
+    pub fn base_color(self, base_color: Color) -> Self {
         Self { base_color, ..self }
     }
 
@@ -86,7 +86,7 @@ impl VelloHybridRendererOptions {
     //     }
     // }
 
-    pub const fn desired_maximum_frame_latency(self, desired_maximum_frame_latency: u32) -> Self {
+    pub fn desired_maximum_frame_latency(self, desired_maximum_frame_latency: u32) -> Self {
         Self {
             desired_maximum_frame_latency,
             ..self
@@ -124,13 +124,13 @@ impl VelloHybridWindowRenderer {
         config: impl Into<VelloHybridRendererOptions>,
     ) -> Self {
         let config = config.into();
-        let render_settings = config.render_settings;
+        let render_settings_level = config.render_settings.level();
         Self {
             render_state: RenderState::Suspended,
             config,
             wgpu_context: context,
             window_handle: None,
-            scene: VelloHybridScene::new_with(0, 0, render_settings.level),
+            scene: VelloHybridScene::new_with_level(0, 0, render_settings_level),
         }
     }
 
@@ -149,11 +149,6 @@ const DEFAULT_TEXTURE_FORMAT: TextureFormat = TextureFormat::Rgba8Unorm;
 const DEFAULT_TEXTURE_FORMAT: TextureFormat = TextureFormat::Bgra8Unorm;
 
 impl WindowRenderer for VelloHybridWindowRenderer {
-    type ScenePainter<'a>
-        = VelloHybridSceneSink<'a>
-    where
-        Self: 'a;
-
     fn is_active(&self) -> bool {
         matches!(self.render_state, RenderState::Active { .. })
     }
@@ -184,8 +179,6 @@ impl WindowRenderer for VelloHybridWindowRenderer {
 
         // Reset the scene to the new dimensions before init kicks off, so callers that
         // query scene size (e.g. `set_size`) see consistent state.
-        let render_settings = self.config.render_settings;
-        self.scene = VelloHybridScene::new_with(width as u16, height as u16, render_settings.level);
 
         let surface = self
             .wgpu_context
@@ -197,7 +190,7 @@ impl WindowRenderer for VelloHybridWindowRenderer {
         let extra_features = self.wgpu_context.read().unwrap().extra_features();
         let override_limits = self.wgpu_context.read().unwrap().override_limits();
 
-        let render_config = self.config.render_settings;
+        let render_config = self.config.render_settings.clone();
 
         // let mut composite_alpha_mode = match self.config.composite_alpha_mode {
         //     anyrender::CompositeAlphaMode::Auto => CompositeAlphaMode::Auto,
@@ -306,14 +299,9 @@ impl WindowRenderer for VelloHybridWindowRenderer {
             )
             .expect("Error creating SurfaceRenderer");
 
-            let renderer = VelloHybridRenderer::new_with_config(
+            let renderer = VelloHybridRenderer::new_with_settings(
                 render_surface.device().clone(),
                 render_surface.queue().clone(),
-                &RenderTargetConfig {
-                    format: DEFAULT_TEXTURE_FORMAT,
-                    width,
-                    height,
-                },
                 render_config,
             );
 
@@ -360,7 +348,7 @@ impl WindowRenderer for VelloHybridWindowRenderer {
         }
     }
 
-    fn render<F: FnOnce(&mut Self::ScenePainter<'_>)>(&mut self, draw_fn: F) {
+    fn render(&mut self, mut source: impl RenderSource) {
         let RenderState::Active(state) = &mut self.render_state else {
             return;
         };
@@ -410,7 +398,7 @@ impl WindowRenderer for VelloHybridWindowRenderer {
         //     );
         // }
         // Regenerate the vello scene
-        draw_fn(&mut scene_sink);
+        source.paint_into(&mut scene_sink);
         timer.record_time("cmd");
 
         let Ok(texture_view) = render_surface.target_texture_view() else {
@@ -424,6 +412,8 @@ impl WindowRenderer for VelloHybridWindowRenderer {
         // for (resource_id, texture_view) in state.texture_bindings.iter() {
         //     texture_bindings.insert(TextureId(resource_id.into_ffi()), texture_view.clone());
         // }
+
+        drop(scene_sink);
 
         state
             .renderer

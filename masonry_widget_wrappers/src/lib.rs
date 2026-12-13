@@ -8,9 +8,9 @@ use masonry_core::{
     accesskit::{Node, Role},
     core::{
         AccessCtx, AccessEvent, ActionCtx, ChildrenIds, ComposeCtx, CursorIcon, ErasedAction,
-        EventCtx, Layer, LayoutCtx, MeasureCtx, NewWidget, PaintCtx, PointerEvent, PropertiesMut,
-        PropertiesRef, QueryCtx, RegisterCtx, TextEvent, Update, UpdateCtx, Widget, WidgetId,
-        WidgetMut, WidgetRef,
+        EventCtx, LayoutCtx, MeasureCtx, NewWidget, PaintCtx, PointerEvent, PropertiesMut,
+        PropertiesRef, QueryCtx, RegisterCtx, Subwindow, TextEvent, Update, UpdateCtx, Widget,
+        WidgetId, WidgetMut, WidgetRef,
     },
     imaging::Painter,
     kurbo::{Axis, Point, Size},
@@ -311,7 +311,7 @@ where
     }
 
     fn as_layer(&mut self) -> Option<&mut dyn Layer> {
-        self.wrapper.as_layer()
+        self.wrapper.as_subwindow()
     }
 
     fn accepts_pointer_interaction(&self) -> bool {

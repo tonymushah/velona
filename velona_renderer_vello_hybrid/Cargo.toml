@@ -12,10 +12,12 @@ peniko.workspace = true
 kurbo.workspace = true
 debug_timer.workspace = true
 # hotpath = {workspace = true, optional=true}
-vello_hybrid = { workspace = true, features = ["wgpu", "text"] }
-vello_common.workspace = true
+#vello_hybrid = { workspace = true, features = ["wgpu", "text"] }
+#vello_common.workspace = true
 wgpu.workspace = true
-glifo = { workspace = true, features = ["std"] }
+#glifo = { workspace = true, features = ["std"] }
+imaging_vello_hybrid = { workspace = true }
+imaging_wgpu = { workspace = true }
 
 [dev-dependencies]
 pollster.workspace = true

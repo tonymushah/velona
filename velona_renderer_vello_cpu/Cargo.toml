@@ -9,15 +9,18 @@ vello_cpu = { version = "0.2", default-features = false, features = [
     "std",
     "text",
     "u8_pipeline",
-] }
+ ] }
 softbuffer = { workspace = true }
 imaging.workspace = true
 kurbo.workspace = true
 peniko.workspace = true
-vello_common = { workspace = true, features = ["std"] }
+# vello_common = { workspace = true, features = ["std"] }
 raw-window-handle.workspace = true
 winit-core.workspace = true
 # log.workspace = true
+imaging_vello_cpu = { workspace = true }
+fearless_simd_macros = { workspace = true }
+fearless_simd = { workspace = true }
 
 [features]
 multithreading = ["vello_cpu/multithreading"]

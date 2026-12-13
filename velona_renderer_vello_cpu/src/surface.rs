@@ -4,6 +4,7 @@ use softbuffer::{
     // Buffer, SoftBufferError,
     Surface as SoftSurface,
 };
+use vello_cpu::Pixmap;
 use velona_renderer::window_handle::WindowHandle;
 use winit_core::event_loop::OwnedDisplayHandle;
 
@@ -16,7 +17,7 @@ pub struct Surface {
     pub inner_surface: InnerSurface,
     width: NonZero<u32>,
     height: NonZero<u32>,
-    // pub pix_buf: RgbaImage,
+    pub pix_buf: Pixmap,
     _d: (),
 }
 
@@ -37,7 +38,7 @@ impl Surface {
         Self {
             renderer: VelloCpuRenderer::new(width.get() as _, height.get() as _),
             inner_surface: surface,
-            // pix_buf: RgbaImage::new(width.get(), height.get()),
+            pix_buf: Pixmap::new(width.get() as _, height.get() as _),
             width,
             height,
             _d: (),
@@ -57,6 +58,10 @@ impl Surface {
         // self.pix_buf.resize(self.width.get(), self.height.get());
         // self.pix_buf.data.shrink_to_fit();
         self.renderer = VelloCpuRenderer::new(
+            self.width.get().try_into().unwrap(),
+            self.height.get().try_into().unwrap(),
+        );
+        self.pix_buf.resize(
             self.width.get().try_into().unwrap(),
             self.height.get().try_into().unwrap(),
         );

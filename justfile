@@ -2,8 +2,6 @@ set minimum-version := "1.56.0"
 
 set lazy
 
-to_run := env('TO_RUN')
-
 features := env('FEATURES', ",")
 
 # hot_reload_port := env("HOT_RELOAD_PORT", "8009")
@@ -16,16 +14,16 @@ cargo_runner := env("CARGO_RUNNER", "cargo")
 cloc-project:
     cloc --vcs git
 
-run_bin:
+run_bin to_run:
     {{ cargo_runner }} run -p {{ to_run }} -F {{ features }}
 
-run_bin_no_default_features:
+run_bin_no_default_features to_run:
     {{ cargo_runner }} run -p {{ to_run }} --no-default-features -F {{ features }}
 
-run_example_with_hotpath:
+run_example_with_hotpath to_run:
     {{ cargo_runner }} run -p {{ to_run }} -F hotpath,hotpath-cpu,hotpath-alloc
 
-run_hot_patch:
+run_hot_patch to_run:
     dx serve -p {{ to_run }} \
         --features {{ features }} \
         --hot-patch

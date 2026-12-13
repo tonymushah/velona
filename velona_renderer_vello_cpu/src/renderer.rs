@@ -1,7 +1,7 @@
-use std::{future::ready, mem, num::NonZero, sync::Arc};
+use std::{future::ready, num::NonZero, sync::Arc};
 
 use imaging::{ImageRenderer, RenderSource};
-use softbuffer::{Context, PixelFormat};
+use softbuffer::Context;
 // use vello_common::fearless_simd;
 use velona_renderer::{WindowRenderer, window_handle::WindowHandle};
 use winit_core::event_loop::OwnedDisplayHandle;
@@ -91,19 +91,25 @@ impl WindowRenderer for VelloSoftbufferRenderer {
                 .render_source_into(
                     &mut source,
                     imaging::ImageBufferTarget {
-                        width: buffer.width().get(),
-                        height: buffer.height().get(),
-                        bytes_per_row: buffer.byte_stride().get() as _,
-                        data: buffer.data_u8(),
+                        width: active.pix_buf.width().into(),
+                        height: active.pix_buf.height().into(),
+                        bytes_per_row: active.pix_buf.width() as usize * 4,
+                        data: active.pix_buf.data_as_u8_slice_mut(),
                         format: imaging::ImageBufferFormat::Rgba8Unorm,
                     },
                 )
                 .unwrap();
 
-            if PixelFormat::Bgra8.is_default() {
-                buffer.pixels_iter().for_each(|(_, _, p)| {
-                    mem::swap(&mut p.b, &mut p.r);
-                });
+            for (x, y, pixel) in buffer.pixels_iter() {
+                let idx = active.pix_buf.width() as usize * y as usize + x as usize;
+                if let Some(pix) = active.pix_buf.data().get(idx) {
+                    pixel.a = pix.a;
+                    pixel.b = pix.b;
+                    pixel.g = pix.g;
+                    pixel.r = pix.r;
+                } else {
+                    *pixel = softbuffer::Pixel::default()
+                }
             }
 
             buffer.present().unwrap();

@@ -18,7 +18,10 @@ impl<T> ConsumeResult for Result<T, RequestError> {
 impl<T> ConsumeResult for Result<T, ImeRequestError> {
     fn consume_with_log_err(self) {
         if let Err(err) = self {
-            log::error!("{err}")
+            #[cfg(debug_assertions)]
+            log::error!("{err} at {}", std::panic::Location::caller());
+            #[cfg(not(debug_assertions))]
+            log::error!("{err}");
         }
     }
 }

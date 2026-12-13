@@ -165,6 +165,7 @@ where
         self.renderer.set_size(size.width, size.height);
     }
     pub fn render(&mut self) -> Result<(), crate::error::Error> {
+        self.render_root.tree.handle_timers();
         let now = Instant::now();
         // TODO: this calculation uses wall-clock time of the paint call, which
         // potentially has jitter.

@@ -521,17 +521,22 @@ where
                     });
                 }
                 RenderRootSignal::StartIme => {
+                    let capabilities = ImeCapabilities::new().with_cursor_area();
                     let maybe_request = ImeEnableRequest::new(
-                        ImeCapabilities::new()
-                            .with_cursor_area()
-                            .with_hint_and_purpose(),
-                        ImeRequestData::default(),
+                        capabilities,
+                        // This is kinda dumb lmao
+                        ImeRequestData::default().with_cursor_area(
+                            dpi::LogicalPosition::new(0, 0u32).into(),
+                            window.winit_window.surface_size().into(),
+                        ),
                     );
                     if let Some(request) = maybe_request {
                         window
                             .winit_window
                             .request_ime_update(winit_core::window::ImeRequest::Enable(request))
                             .consume_with_log_err();
+                    } else {
+                        log::warn!("The start ime request is not built");
                     }
                 }
                 RenderRootSignal::EndIme => {
@@ -629,7 +634,7 @@ where
                     window.render_root.tree.reposition_subwindow(sub_id, point);
                 }
                 RenderRootSignal::UnhandledTextEvent(_text_event) => {
-                    todo_warn_of_something("Some unhandled text event found??");
+                    todo_warn_of_something(_text_event.short_name());
                 }
             }
         });
@@ -957,6 +962,11 @@ where
             self.app_event_listeners
                 .emit(EmitAppEventToHandlers::Device(device_id, &event));
         }
+    }
+    fn about_to_wait(&mut self, _event_loop: &dyn ActiveEventLoop) {
+        self.windows.values_mut().for_each(|w| {
+            w.render_root.tree.handle_timers();
+        });
     }
 }
 

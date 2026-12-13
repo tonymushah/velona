@@ -56,7 +56,10 @@ impl Surface {
     fn sync_size(&mut self) {
         // self.pix_buf.resize(self.width.get(), self.height.get());
         // self.pix_buf.data.shrink_to_fit();
-        self.renderer.reset();
+        self.renderer = VelloCpuRenderer::new(
+            self.width.get().try_into().unwrap(),
+            self.height.get().try_into().unwrap(),
+        );
         self.configure_surface();
     }
     pub fn configure_surface(&mut self) {

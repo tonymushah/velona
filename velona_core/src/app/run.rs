@@ -3,7 +3,6 @@ use std::time::Instant;
 use std::{cell::RefCell, collections::HashMap, rc::Rc, sync::Arc};
 
 use any_spawner::{PinnedFuture, PinnedLocalFuture};
-use copypasta::{ClipboardContext, ClipboardProvider};
 use dpi::PhysicalSize;
 use log::warn;
 use masonry_core::app::RenderRootSignal;
@@ -19,6 +18,7 @@ use ui_events_velona_core::WindowEventTranslation;
 use velona_core_accesskit::{AdapterFactory, CreateAdapterArgs};
 use velona_executor::{TaskId, VelonaTasksExecutor};
 use velona_renderer::WindowRenderer;
+use winit_core::data_transfer::{DataTransferSendBuilder, TypeHint};
 use winit_core::window::{ImeCapabilities, ImeEnableRequest, ImeRequestData};
 use winit_core::{
     application::ApplicationHandler, event::WindowEvent, event_loop::ActiveEventLoop,
@@ -55,7 +55,6 @@ where
     pub(crate) builder_windows: Option<Vec<WindowBuilder>>,
     pub(crate) owner: Owner,
     pub(crate) window_renderer_factory: Box<dyn WindowRendererFactory<WindowRenderer = W>>,
-    pub(crate) clipboard_context: Rc<RefCell<ClipboardContext>>,
     pub(crate) can_create_surfaces: bool,
     pub(crate) receiver: FlumeReceiver<EventLoopEvent>,
     pub(crate) sender: FlumeSender<EventLoopEvent>,
@@ -619,16 +618,17 @@ where
                     };
                     log::info!("Widget selected in inspector: {widget_id} - {display_name}");
                 }
-                RenderRootSignal::NewLayer(_type, new_widget, point) => {
+                RenderRootSignal::NewSubwindow(id, _type, new_widget, point) => {
                     // TODO implement type
-                    window.render_root.tree.add_layer(new_widget, point);
+                    window.render_root.tree.add_subwindow(id, new_widget, point);
                 }
-                RenderRootSignal::RemoveLayer(widget_id) => {
-                    window.render_root.tree.remove_layer(widget_id);
+                RenderRootSignal::RemoveSubwindow(sub_id) => {
+                    window.render_root.tree.remove_subwindow(sub_id);
                 }
-                RenderRootSignal::RepositionLayer(widget_id, point) => {
-                    window.render_root.tree.reposition_layer(widget_id, point);
+                RenderRootSignal::RepositionSubwindow(sub_id, point) => {
+                    window.render_root.tree.reposition_subwindow(sub_id, point);
                 }
+                RenderRootSignal::UnhandledTextEvent(text_event) => todo!(),
             }
         });
     }
@@ -664,11 +664,14 @@ where
                     self.windows.remove(&window_id);
                 }
                 EventLoopEvent::SetClipboardContent(text) => {
-                    let _ = self
-                        .clipboard_context
-                        .borrow_mut()
-                        .set_contents(text)
-                        .inspect_err(|err| log::error!("cannot set clipboard content => {err}"));
+                    let res = event_loop.set_clipboard(
+                        DataTransferSendBuilder::new(text)
+                            .with_type(TypeHint::Plaintext, |val, _typehint| Some(val.clone()))
+                            .build(),
+                    );
+                    if let Err(err) = res {
+                        log::error!("{err}");
+                    }
                 }
                 EventLoopEvent::HandleRenderRootSignals(window_id, signal) => {
                     self.handle_signal(event_loop, window_id, signal.take(), &mut need_redraw);
@@ -866,7 +869,6 @@ where
         self.use_window(window_id, |window| {
             window.forward_to_accesskit_adapter(&event);
         });
-        let clipboard_context = self.clipboard_context.clone();
         let first_time_ui_event = self.first_time_ui_event;
         let maybe_first_time = self
             .use_window(window_id, |window| {
@@ -954,7 +956,6 @@ where
 fn handle_ui_translated_event<W: WindowRenderer>(
     mut first_time_stamp: Option<Instant>,
     event: &WindowEvent,
-    clipboard_context: Rc<RefCell<copypasta::x11_clipboard::X11ClipboardContext>>,
     window: &mut Window<W>,
 ) -> Option<Instant> {
     if !matches!(

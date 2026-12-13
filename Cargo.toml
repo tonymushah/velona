@@ -55,8 +55,8 @@ default-members = ["velona"]
 resolver = "3"
 
 [workspace.dependencies]
-accesskit_xplat = "0.1"
-accesskit = "0.24"
+accesskit_xplat = "0.2"
+accesskit = "0.25"
 any_spawner = "0.3"
 # async-task = "4"
 # TODO update to 0.5 if released

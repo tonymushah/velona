@@ -149,8 +149,8 @@ pub trait WidgetWrapper {
         self.inner().children_ids()
     }
 
-    fn as_layer(&mut self) -> Option<&mut dyn Layer> {
-        self.inner_mut().as_layer()
+    fn as_subwindow(&mut self) -> Option<&mut dyn Subwindow> {
+        self.inner_mut().as_subwindow()
     }
 
     fn accepts_pointer_interaction(&self) -> bool {
@@ -310,7 +310,7 @@ where
         self.wrapper.post_paint(ctx, props, painter);
     }
 
-    fn as_layer(&mut self) -> Option<&mut dyn Layer> {
+    fn as_subwindow(&mut self) -> Option<&mut dyn Subwindow> {
         self.wrapper.as_subwindow()
     }
 

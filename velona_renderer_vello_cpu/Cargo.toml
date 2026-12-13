@@ -5,7 +5,7 @@ edition.workspace = true
 
 [dependencies]
 velona_renderer.workspace = true
-vello_cpu = { version = "0.2", default-features = false, features = [
+vello_cpu = { workspace = true, default-features = false, features = [
     "std",
     "text",
     "u8_pipeline",
@@ -19,8 +19,6 @@ raw-window-handle.workspace = true
 winit-core.workspace = true
 # log.workspace = true
 imaging_vello_cpu = { workspace = true }
-fearless_simd_macros = { workspace = true }
-fearless_simd = { workspace = true }
 
 [features]
 multithreading = ["vello_cpu/multithreading"]

@@ -1,15 +1,12 @@
 use std::{future::ready, num::NonZero, sync::Arc};
 
+use imaging::{ImageRenderer, RenderSource};
 use softbuffer::Context;
 // use vello_common::fearless_simd;
 use velona_renderer::{WindowRenderer, window_handle::WindowHandle};
 use winit_core::event_loop::OwnedDisplayHandle;
 
-use crate::{
-    imaging_vello_cpu::VelloCpuRenderer,
-    surface::{Surface, SurfaceSettings},
-    utils::write_to_buffer,
-};
+use crate::surface::Surface;
 
 #[allow(clippy::large_enum_variant)]
 enum RenderState {
@@ -20,27 +17,20 @@ enum RenderState {
 pub struct VelloSoftbufferRenderer {
     render_state: RenderState,
     window_handle: Option<Arc<dyn WindowHandle>>,
-    settings: SurfaceSettings,
     context: Arc<Context<OwnedDisplayHandle>>,
 }
 
 impl VelloSoftbufferRenderer {
-    pub fn new(context: Arc<Context<OwnedDisplayHandle>>, settings: SurfaceSettings) -> Self {
+    pub fn new(context: Arc<Context<OwnedDisplayHandle>>) -> Self {
         Self {
             render_state: RenderState::Suspended,
             window_handle: None,
-            settings,
             context,
         }
     }
 }
 
 impl WindowRenderer for VelloSoftbufferRenderer {
-    type ScenePainter<'a>
-        = VelloCpuRenderer
-    where
-        Self: 'a;
-
     fn resume(
         &mut self,
         window: Arc<dyn WindowHandle>,
@@ -64,7 +54,6 @@ impl WindowRenderer for VelloSoftbufferRenderer {
             NonZero::new(height).expect("Cannot have a zero height"),
             &self.context,
             window,
-            self.settings.clone(),
         );
         self.render_state = RenderState::Active(surface);
         ready
@@ -91,24 +80,38 @@ impl WindowRenderer for VelloSoftbufferRenderer {
         };
     }
 
-    fn render<F: FnOnce(&mut Self::ScenePainter<'_>)>(&mut self, draw_fn: F) {
+    fn render(&mut self, mut source: impl RenderSource) {
         if let RenderState::Active(active) = &mut self.render_state {
             // active.configure_surface();
             let mut buffer = active.inner_surface.next_buffer().unwrap();
             // buffer.data_u8().fill(0);
 
-            draw_fn(&mut active.renderer);
-
             active
                 .renderer
-                .write_in_buffer(&mut active.pix_buf)
+                .render_source_into(
+                    &mut source,
+                    imaging::ImageBufferTarget {
+                        width: active.pix_buf.width().into(),
+                        height: active.pix_buf.height().into(),
+                        bytes_per_row: active.pix_buf.width() as usize * 4,
+                        data: active.pix_buf.data_as_u8_slice_mut(),
+                        format: imaging::ImageBufferFormat::Rgba8Unorm,
+                    },
+                )
                 .unwrap();
 
-            write_to_buffer(
-                active.renderer.width as _,
-                active.pix_buf.data_mut(),
-                buffer.pixels_iter(),
-            );
+            for (x, y, pixel) in buffer.pixels_iter() {
+                let idx = active.pix_buf.width() as usize * y as usize + x as usize;
+                if let Some(pix) = active.pix_buf.data().get(idx) {
+                    pixel.a = pix.a;
+                    pixel.b = pix.b;
+                    pixel.g = pix.g;
+                    pixel.r = pix.r;
+                } else {
+                    *pixel = softbuffer::Pixel::default()
+                }
+            }
+
             buffer.present().unwrap();
 
             // 5. reset buffer

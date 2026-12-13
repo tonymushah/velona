@@ -4,7 +4,7 @@ use imaging::kurbo::{Affine, Point};
 use masonry_core::core::ErasedAction;
 use masonry_core::core::FromDynWidget;
 use masonry_core::core::PropertyStackId;
-use masonry_core::core::{LayerType, NewWidget, Widget, WidgetId, WidgetMut, WidgetRef};
+use masonry_core::core::{NewWidget, SubwindowType, Widget, WidgetId, WidgetMut, WidgetRef};
 use winit_core::window::WindowId;
 
 use crate::{
@@ -293,7 +293,7 @@ where
 
     pub async fn create_attached_layer<L, LFn>(
         &self,
-        layer_type: LayerType,
+        layer_type: SubwindowType,
         layer: LFn,
         position: Point,
     ) -> Result<WidgetId, UseWidgetFromRefError>
@@ -304,7 +304,8 @@ where
         self.edit_with_return(move |mut this| {
             let layer = layer();
             let layer_id = layer.id();
-            this.ctx.create_attached_layer(layer_type, layer, position);
+            this.ctx
+                .create_attached_subwindow(layer_type, layer, position);
             layer_id
         })
         .await

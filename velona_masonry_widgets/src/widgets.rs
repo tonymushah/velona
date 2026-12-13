@@ -35,7 +35,6 @@
 //! - [x] [`Switch`](masonry::widgets::Switch)
 //! - [x] [`TextArea`](masonry::widgets::TextArea)
 //! - [x] [`TextInput`](masonry::widgets::TextInput)
-//! - [x] [`VariableLabel`](masonry::widgets::VariableLabel)
 //! - [x] [`VirtualScroll`](masonry::widgets::VirtualScroll)
 //! - [x] [`ZStack`](masonry::widgets::ZStack)
 // TODO add [new](NewWidget) for `New*Ext` widget trait doc comments
@@ -70,7 +69,6 @@ pub mod svg;
 pub mod switch;
 pub mod text_area;
 pub mod text_input;
-pub mod variable_label;
 pub mod virtual_scroll;
 pub mod zstack;
 

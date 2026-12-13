@@ -1,6 +1,5 @@
 use std::sync::Arc;
 
-use vello_cpu::RasterizerSettings;
 // use log::trace;
 use velona::reactive::traits::Read;
 use velona::reactive::{signal::signal, traits::Update};
@@ -20,7 +19,7 @@ use velona::{
         widgets::{Button, Flex, FlexParams, Label, Portal, Prose, TextInput},
     },
 };
-use velona_renderer_vello_cpu::{SurfaceSettings, VelloSoftbufferRenderer};
+use velona_renderer_vello_cpu::VelloSoftbufferRenderer;
 use winit::event_loop::EventLoop;
 
 fn view() -> AnyNewWidget {
@@ -115,26 +114,14 @@ fn main() {
     let event_loop = EventLoop::new().unwrap();
     let owned_display_handler = event_loop.owned_display_handle();
     let context = Arc::new(softbuffer::Context::new(owned_display_handler).unwrap());
-    velona::Builder::new(move |_| {
-        VelloSoftbufferRenderer::new(
-            context.clone(),
-            SurfaceSettings {
-                rasterizer: RasterizerSettings {
-                    render_mode: vello_cpu::RenderMode::OptimizeSpeed,
-                    ..Default::default()
-                },
-                tolerance: 0.1,
-                ..Default::default()
-            },
+    velona::Builder::new(move |_| VelloSoftbufferRenderer::new(context.clone()))
+        .with_window(
+            WindowBuilder::new(view)
+                .with_title("Todos")
+                .with_base_color(WHITE),
         )
-    })
-    .with_window(
-        WindowBuilder::new(view)
-            .with_title("Todos")
-            .with_base_color(WHITE),
-    )
-    .accesskit_adapter_factory(velona_accesskit_xplat::XPlatAdapterFactory)
-    .build()
-    .run_in_event_loop(event_loop)
-    .unwrap()
+        .accesskit_adapter_factory(velona_accesskit_xplat::XPlatAdapterFactory)
+        .build()
+        .run_in_event_loop(event_loop)
+        .unwrap()
 }

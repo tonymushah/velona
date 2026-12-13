@@ -3,7 +3,6 @@ use std::{sync::Arc, time::Instant};
 use accesskit::TreeUpdate;
 use any_spawner::PinnedLocalFuture;
 use dpi::PhysicalSize;
-use imaging::RenderSource;
 use masonry_core::app::WindowSizePolicy;
 use masonry_core::{
     app::{RenderRootOptions, VisualLayerKind},
@@ -166,6 +165,7 @@ where
         self.renderer.set_size(size.width, size.height);
     }
     pub fn render(&mut self) -> Result<(), crate::error::Error> {
+        self.render_root.tree.handle_timers();
         let now = Instant::now();
         // TODO: this calculation uses wall-clock time of the paint call, which
         // potentially has jitter.
@@ -204,7 +204,7 @@ where
         let VisualLayerKind::Scene(root_scene) = &root_layer.kind else {
             unreachable!("root_layer always returns a scene layer");
         };
-        let mut frame = PreparedFrame::new(
+        let frame = PreparedFrame::new(
             size.width,
             size.height,
             self.winit_window.scale_factor(),
@@ -214,9 +214,7 @@ where
         );
 
         // if self.sync_surface_render_root_size() {
-        self.renderer.render(|painter| {
-            frame.paint_into(painter);
-        });
+        self.renderer.render(frame);
         // }
         if let Some(access_tree) = _access_tree {
             self.update_if_active_tree(move || access_tree);

@@ -4,11 +4,11 @@ use softbuffer::{
     // Buffer, SoftBufferError,
     Surface as SoftSurface,
 };
-use vello_cpu::{Pixmap, RasterizerSettings, RenderSettings};
+use vello_cpu::Pixmap;
 use velona_renderer::window_handle::WindowHandle;
 use winit_core::event_loop::OwnedDisplayHandle;
 
-use crate::imaging_vello_cpu::VelloCpuRenderer;
+use imaging_vello_cpu::VelloCpuRenderer;
 
 type InnerSurface = SoftSurface<OwnedDisplayHandle, Arc<dyn WindowHandle>>;
 
@@ -27,7 +27,6 @@ impl Surface {
         height: NonZero<u32>,
         context: &softbuffer::Context<OwnedDisplayHandle>,
         window: Arc<dyn WindowHandle>,
-        settings: SurfaceSettings,
     ) -> Self {
         let mut surface = InnerSurface::new(context, window).unwrap();
         if surface.supports_alpha_mode(softbuffer::AlphaMode::Ignored) {
@@ -35,21 +34,15 @@ impl Surface {
         } else {
             let _ = surface.configure(width, height, softbuffer::AlphaMode::Opaque);
         }
-        let mut s = Self {
-            renderer: VelloCpuRenderer::new(
-                width.get() as _,
-                height.get() as _,
-                settings.render,
-                settings.rasterizer,
-            ),
+
+        Self {
+            renderer: VelloCpuRenderer::new(width.get() as _, height.get() as _),
             inner_surface: surface,
             pix_buf: Pixmap::new(width.get() as _, height.get() as _),
             width,
             height,
             _d: (),
-        };
-        s.renderer.set_tolerance(settings.tolerance);
-        s
+        }
     }
     // pub fn next_sink(&mut self) -> Result<Buffer<'_>, SoftBufferError> {
     //     let buffer = self.inner_surface.next_buffer()?;
@@ -62,11 +55,16 @@ impl Surface {
     //     Ok(buffer)
     // }
     fn sync_size(&mut self) {
-        self.pix_buf
-            .resize(self.width.get() as _, self.height.get() as _);
-        self.pix_buf.shrink_to_fit();
-        self.renderer
-            .reset_and_resize(self.width.get() as _, self.height.get() as _);
+        // self.pix_buf.resize(self.width.get(), self.height.get());
+        // self.pix_buf.data.shrink_to_fit();
+        self.renderer = VelloCpuRenderer::new(
+            self.width.get().try_into().unwrap(),
+            self.height.get().try_into().unwrap(),
+        );
+        self.pix_buf.resize(
+            self.width.get().try_into().unwrap(),
+            self.height.get().try_into().unwrap(),
+        );
         self.configure_surface();
     }
     pub fn configure_surface(&mut self) {
@@ -85,18 +83,10 @@ impl Surface {
     /// Call this if you need to release memory aggressively or after changing assumptions that
     /// affect mask realization outside the recorded scene itself.
     pub fn clear_cached_masks(&mut self) {
-        self.renderer.mask_cache.clear();
+        self.renderer.clear_cached_masks();
     }
     pub fn reset(&mut self) {
         self.clear_cached_masks();
         self.renderer.reset();
-        self.renderer.resources.clear_images();
     }
-}
-
-#[derive(Debug, Default, Clone)]
-pub struct SurfaceSettings {
-    pub rasterizer: RasterizerSettings,
-    pub render: RenderSettings,
-    pub tolerance: f64,
 }

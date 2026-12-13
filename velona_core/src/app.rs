@@ -162,7 +162,7 @@ impl<W: WindowRenderer> Builder<W> {
         W: 'static,
     {
         let app = self.build();
-        event_loop.run_app(app)
+        Box::new(event_loop).run_app(Box::new(app))
     }
 }
 

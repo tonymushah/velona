@@ -36,7 +36,7 @@ use crate::app::proxy::AppEventLoopProxy;
 use crate::events::el_event::{RegisterEventHandler, UnregisterEventHandler};
 use crate::events::property_stack::PropertyStackMethods;
 use crate::manager::OtherManagerMethods;
-use crate::utils::{ConsumeResult, HandlerId};
+use crate::utils::{ConsumeResult, HandlerId, todo_warn_of_something};
 use crate::window;
 use crate::{
     app::proxy::EventProxyHandle,
@@ -521,17 +521,22 @@ where
                     });
                 }
                 RenderRootSignal::StartIme => {
+                    let capabilities = ImeCapabilities::new().with_cursor_area();
                     let maybe_request = ImeEnableRequest::new(
-                        ImeCapabilities::new()
-                            .with_cursor_area()
-                            .with_hint_and_purpose(),
-                        ImeRequestData::default(),
+                        capabilities,
+                        // This is kinda dumb lmao
+                        ImeRequestData::default().with_cursor_area(
+                            dpi::LogicalPosition::new(0, 0u32).into(),
+                            window.winit_window.surface_size().into(),
+                        ),
                     );
                     if let Some(request) = maybe_request {
                         window
                             .winit_window
                             .request_ime_update(winit_core::window::ImeRequest::Enable(request))
                             .consume_with_log_err();
+                    } else {
+                        log::warn!("The start ime request is not built");
                     }
                 }
                 RenderRootSignal::EndIme => {
@@ -618,15 +623,18 @@ where
                     };
                     log::info!("Widget selected in inspector: {widget_id} - {display_name}");
                 }
-                RenderRootSignal::NewLayer(_type, new_widget, point) => {
+                RenderRootSignal::NewSubwindow(id, _type, new_widget, point) => {
                     // TODO implement type
-                    window.render_root.tree.add_layer(new_widget, point);
+                    window.render_root.tree.add_subwindow(id, new_widget, point);
                 }
-                RenderRootSignal::RemoveLayer(widget_id) => {
-                    window.render_root.tree.remove_layer(widget_id);
+                RenderRootSignal::RemoveSubwindow(sub_id) => {
+                    window.render_root.tree.remove_subwindow(sub_id);
                 }
-                RenderRootSignal::RepositionLayer(widget_id, point) => {
-                    window.render_root.tree.reposition_layer(widget_id, point);
+                RenderRootSignal::RepositionSubwindow(sub_id, point) => {
+                    window.render_root.tree.reposition_subwindow(sub_id, point);
+                }
+                RenderRootSignal::UnhandledTextEvent(_text_event) => {
+                    todo_warn_of_something(_text_event.short_name());
                 }
             }
         });
@@ -663,9 +671,14 @@ where
                     self.windows.remove(&window_id);
                 }
                 EventLoopEvent::SetClipboardContent(text) => {
-                    let _ = event_loop
-                        .set_clipboard(DataTransferSendBuilder::new(text).build())
-                        .inspect_err(|err| log::error!("cannot set clipboard content => {err}"));
+                    let res = event_loop.set_clipboard(
+                        DataTransferSendBuilder::new(text)
+                            .with_type(TypeHint::Plaintext, |val, _typehint| Some(val.clone()))
+                            .build(),
+                    );
+                    if let Err(err) = res {
+                        log::error!("{err}");
+                    }
                 }
                 EventLoopEvent::HandleRenderRootSignals(window_id, signal) => {
                     self.handle_signal(event_loop, window_id, signal.take(), &mut need_redraw);
@@ -863,7 +876,6 @@ where
         self.use_window(window_id, |window| {
             window.forward_to_accesskit_adapter(&event);
         });
-        // let clipboard_context = self.clipboard_context.clone();
         let first_time_ui_event = self.first_time_ui_event;
         let maybe_first_time = self
             .use_window(window_id, |window| {
@@ -951,6 +963,11 @@ where
                 .emit(EmitAppEventToHandlers::Device(device_id, &event));
         }
     }
+    fn about_to_wait(&mut self, _event_loop: &dyn ActiveEventLoop) {
+        self.windows.values_mut().for_each(|w| {
+            w.render_root.tree.handle_timers();
+        });
+    }
 }
 
 fn handle_ui_translated_event<W: WindowRenderer>(
@@ -988,8 +1005,10 @@ fn handle_ui_translated_event<W: WindowRenderer>(
                         && action_mod
                         && k.state == KeyState::Down
                     {
-                        let maybe_data =
-                            event_loop.clipboard().and_then(|maybe_data_transfer_id| {
+                        let maybe_data = event_loop
+                            .clipboard()
+                            .map_err(crate::error::ClipboardError::from)
+                            .and_then(|maybe_data_transfer_id| {
                                 maybe_data_transfer_id
                                     .map(|data_transfer_id| {
                                         event_loop
@@ -998,6 +1017,7 @@ fn handle_ui_translated_event<W: WindowRenderer>(
                                                 &TypeHint::Plaintext,
                                             )
                                             .map(|e| (e, data_transfer_id))
+                                            .map_err(crate::error::ClipboardError::from)
                                     })
                                     .transpose()
                             });

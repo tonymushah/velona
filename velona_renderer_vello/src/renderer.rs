@@ -3,18 +3,25 @@
 #[cfg(feature = "log_frame_times")]
 use debug_timer::debug_timer;
 use futures_channel::oneshot;
-use kurbo::Rect;
+use imaging::RenderSource;
+use imaging_vello::vello::{
+    AaConfig,
+    // AaSupport
+};
+use imaging_vello::wgpu::{PresentMode, TextureFormat, TextureUsages};
+use imaging_vello::{
+    VelloRenderer,
+    // VelloScene, VelloSceneSink,
+    wgpu,
+};
+use imaging_wgpu::{TextureRenderer, TextureViewTarget};
+// use kurbo::Rect;
 use peniko::Color;
 use std::future::ready;
-#[cfg(not(target_os = "macos"))]
-use std::num::NonZeroUsize;
+// #[cfg(not(target_os = "macos"))]
+// use std::num::NonZeroUsize;
 use std::pin::Pin;
 use std::sync::{Arc, RwLock};
-use vello::wgpu::{self, PresentMode, TextureFormat, TextureUsages};
-use vello::{
-    AaConfig, AaSupport, RenderParams, Renderer as VelloRenderer, RendererOptions,
-    Scene as VelloScene,
-};
 use velona_renderer::WindowRenderer;
 use velona_renderer::window_handle::WindowHandle;
 use wgpu_context::{
@@ -22,12 +29,10 @@ use wgpu_context::{
     TextureConfiguration, WGPUContext,
 };
 
-#[cfg(target_os = "macos")]
-const DEFAULT_THREADS: Option<NonZeroUsize> = NonZeroUsize::new(1);
-#[cfg(not(target_os = "macos"))]
-const DEFAULT_THREADS: Option<NonZeroUsize> = None;
-
-use super::scene_sink::VelloSceneSink;
+// #[cfg(target_os = "macos")]
+// const DEFAULT_THREADS: Option<NonZeroUsize> = NonZeroUsize::new(1);
+// #[cfg(not(target_os = "macos"))]
+// const DEFAULT_THREADS: Option<NonZeroUsize> = None;
 
 struct ActiveRenderState {
     renderer: VelloRenderer,
@@ -73,7 +78,6 @@ pub struct VelloWindowRenderer {
     window_handle: Option<Arc<dyn WindowHandle>>,
 
     wgpu_context: Arc<RwLock<WGPUContext>>,
-    scene: VelloScene,
     config: VelloRendererOptions,
 }
 
@@ -85,7 +89,6 @@ impl VelloWindowRenderer {
             wgpu_context,
             config: VelloRendererOptions::default(),
             window_handle: None,
-            scene: VelloScene::new(),
         }
     }
 
@@ -103,11 +106,6 @@ impl VelloWindowRenderer {
 }
 
 impl WindowRenderer for VelloWindowRenderer {
-    type ScenePainter<'a>
-        = VelloSceneSink<'a>
-    where
-        Self: 'a;
-
     fn is_active(&self) -> bool {
         matches!(self.render_state, RenderState::Active { .. })
     }
@@ -187,13 +185,8 @@ impl WindowRenderer for VelloWindowRenderer {
             .expect("Error creating SurfaceRenderer");
 
             let renderer = VelloRenderer::new(
-                render_surface.device(),
-                RendererOptions {
-                    antialiasing_support: AaSupport::all(),
-                    use_cpu: false,
-                    num_init_threads: DEFAULT_THREADS,
-                    pipeline_cache: None,
-                },
+                render_surface.device().clone(),
+                render_surface.queue().clone(),
             )
             .unwrap();
 
@@ -243,7 +236,7 @@ impl WindowRenderer for VelloWindowRenderer {
         };
     }
 
-    fn render<F: FnOnce(&mut Self::ScenePainter<'_>)>(&mut self, draw_fn: F) {
+    fn render(&mut self, mut source: impl RenderSource) {
         let RenderState::Active(state) = &mut self.render_state else {
             return;
         };
@@ -254,12 +247,6 @@ impl WindowRenderer for VelloWindowRenderer {
         debug_timer!(timer, feature = "log_frame_times");
 
         // Regenerate the vello scene
-        let mut sink = VelloSceneSink::new(&mut self.scene, Rect::ZERO);
-        draw_fn(&mut sink);
-        #[cfg(debug_assertions)]
-        if let Err(_err) = sink.finish() {
-            panic!("{_err}");
-        }
         #[cfg(feature = "log_frame_times")]
         timer.record_time("cmd");
 
@@ -271,23 +258,18 @@ impl WindowRenderer for VelloWindowRenderer {
 
         state
             .renderer
-            .render_to_texture(
-                render_surface.device(),
-                render_surface.queue(),
-                &self.scene,
-                &texture_view,
-                &RenderParams {
-                    base_color: self.config.base_color,
+            .render_source_into_texture(
+                &mut source,
+                TextureViewTarget {
+                    view: texture_view,
                     width: render_surface.config.width,
                     height: render_surface.config.height,
-                    antialiasing_method: self.config.antialiasing_method,
                 },
             )
             .expect("failed to render to texture");
+
         #[cfg(feature = "log_frame_times")]
         timer.record_time("render");
-
-        drop(texture_view);
 
         if render_surface.maybe_blit_and_present().is_err() {
             return;
@@ -304,8 +286,5 @@ impl WindowRenderer for VelloWindowRenderer {
         timer.record_time("wait");
         #[cfg(feature = "log_frame_times")]
         timer.print_times("vello: ");
-
-        // Empty the Vello scene (memory optimisation)
-        self.scene.reset();
     }
 }

@@ -4,7 +4,7 @@
 
 use std::{pin::Pin, sync::Arc};
 
-use imaging::PaintSink;
+use imaging::RenderSource;
 
 use crate::window_handle::WindowHandle;
 
@@ -12,10 +12,6 @@ pub mod window_handle;
 
 /// Abstraction for rendering a scene to a window
 pub trait WindowRenderer {
-    type ScenePainter<'a>: PaintSink
-    where
-        Self: 'a;
-
     /// Begin resuming the renderer.
     fn resume(
         &mut self,
@@ -44,7 +40,7 @@ pub trait WindowRenderer {
     }
 
     fn set_size(&mut self, width: u32, height: u32);
-    fn render<F: FnOnce(&mut Self::ScenePainter<'_>)>(&mut self, draw_fn: F);
+    fn render(&mut self, draw_fn: impl RenderSource);
 
     fn on_memory_warning(&mut self) {}
 }

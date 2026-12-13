@@ -267,6 +267,7 @@ impl WindowRenderer for VelloWindowRenderer {
                 },
             )
             .expect("failed to render to texture");
+
         #[cfg(feature = "log_frame_times")]
         timer.record_time("render");
 

@@ -142,12 +142,6 @@ impl VelloHybridWindowRenderer {
     }
 }
 
-// TODO: Make configurable?
-#[cfg(target_os = "android")]
-const DEFAULT_TEXTURE_FORMAT: TextureFormat = TextureFormat::Rgba8Unorm;
-#[cfg(not(target_os = "android"))]
-const DEFAULT_TEXTURE_FORMAT: TextureFormat = TextureFormat::Bgra8Unorm;
-
 impl WindowRenderer for VelloHybridWindowRenderer {
     fn is_active(&self) -> bool {
         matches!(self.render_state, RenderState::Active { .. })
@@ -266,16 +260,19 @@ impl WindowRenderer for VelloHybridWindowRenderer {
             // through an intermediate texture (using the renderer's target
             // format) that is un-premultiplied while blitting to the surface.
             #[cfg(not(target_vendor = "apple"))]
-            let intermediate_texture = (composite_alpha_mode == CompositeAlphaMode::PostMultiplied)
-                .then(|| {
+            let intermediate_texture =
+                // (composite_alpha_mode == CompositeAlphaMode::PostMultiplied)
+                // .then(||
+                    {
                     use wgpu::TextureUsages;
                     use wgpu_context::{AlphaConversion, TextureConfiguration};
-                    TextureConfiguration {
+                    Some(TextureConfiguration {
                         usage: TextureUsages::RENDER_ATTACHMENT | TextureUsages::TEXTURE_BINDING,
-                        format: DEFAULT_TEXTURE_FORMAT,
+                        format: TextureFormat::Rgba8Unorm,
                         alpha_conversion: Some(AlphaConversion::Unpremultiply),
-                    }
-                });
+                    })
+                };
+            // );
 
             // Apple is almost guaranteed to be premultiplied
             // TODO: Remove below once gfx-rs/wgpu#9896 gets fixed
@@ -286,7 +283,7 @@ impl WindowRenderer for VelloHybridWindowRenderer {
                 surface,
                 SurfaceRendererConfiguration {
                     usage: wgpu::TextureUsages::RENDER_ATTACHMENT,
-                    formats: vec![DEFAULT_TEXTURE_FORMAT],
+                    formats: vec![TextureFormat::Rgba8Unorm, TextureFormat::Bgra8Unorm],
                     width,
                     height,
                     present_mode: PresentMode::AutoVsync,
@@ -366,6 +363,7 @@ impl WindowRenderer for VelloHybridWindowRenderer {
 
         let mut scene_sink =
             VelloHybridSceneSink::with_renderer(&mut self.scene, &mut state.renderer);
+
         if self.config.base_color != Color::TRANSPARENT {
             scene_sink.fill(
                 FillRef::new(
@@ -382,23 +380,13 @@ impl WindowRenderer for VelloHybridWindowRenderer {
                 .transform(kurbo::Affine::IDENTITY),
             );
         }
-        // if self.config.base_color != Color::TRANSPARENT {
-        //     scene_sink.fill(
-        //         FillRef::new(shape, brush)
-        //         peniko::Fill::NonZero,
-        //         kurbo::Affine::IDENTITY,
-        //         self.config.base_color,
-        //         None,
-        //         &kurbo::Rect::new(
-        //             0.,
-        //             0.,
-        //             render_surface.config.width as f64,
-        //             render_surface.config.height as f64,
-        //         ),
-        //     );
-        // }
         // Regenerate the vello scene
         source.paint_into(&mut scene_sink);
+
+        if let Err(err) = scene_sink.finish() {
+            panic!("{err}");
+        }
+
         timer.record_time("cmd");
 
         let Ok(texture_view) = render_surface.target_texture_view() else {
@@ -412,8 +400,6 @@ impl WindowRenderer for VelloHybridWindowRenderer {
         // for (resource_id, texture_view) in state.texture_bindings.iter() {
         //     texture_bindings.insert(TextureId(resource_id.into_ffi()), texture_view.clone());
         // }
-
-        drop(scene_sink);
 
         state
             .renderer
